@@ -1,13 +1,88 @@
-# .NET
+# Build output
 bin/
 obj/
+out/
+
+# .NET / MSBuild
 *.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.userprefs
 .vs/
+.vscode/
+*.rsuser
 
-# Node
+# NuGet
+*.nupkg
+*.snupkg
+packages/
+!**/packages/repositories.config
+*.nuget.props
+*.nuget.targets
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Publish output
+publish/
+**/publish/
+
+# Test results
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+coverage/
+coverage-reports/
+
+# Rider / JetBrains
+.idea/
+*.sln.iml
+
+# Roslyn / Analyzers
+*.AnalyzerData
+
+# Entity Framework migrations (optional — remove if you want to track migrations)
+# **/Migrations/
+
+# Secrets & config overrides
+appsettings.Development.json
+appsettings.Local.json
+secrets.json
+*.pfx
+*.p12
+
+# Docker
+.dockerignore
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+logs/
+
+# Temp / crash dumps
+*.tmp
+*.temp
+*.dmp
+crash/
+
+# Node (if using JS tooling, e.g. Blazor WASM or frontend assets)
 node_modules/
-dist/
+npm-debug.log*
 
-# Misc
-.env
-*.local
+# Blazor / WASM
+wwwroot/dist/
+wwwroot/_framework/
+
+# Azure Functions
+local.settings.json
+
+# Terraform / Infra (if co-located)
+*.tfstate
+*.tfstate.backup
+.terraform/
