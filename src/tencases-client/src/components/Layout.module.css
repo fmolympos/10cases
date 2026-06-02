@@ -1,0 +1,264 @@
+.shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.sidebar {
+  width: 220px;
+  flex-shrink: 0;
+  background: #0f172a;
+  color: #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem 0;
+}
+
+.logo {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #f8fafc;
+  padding: 0 1.25rem 1rem;
+}
+
+.tenantBadge {
+  padding: 0.6rem 1.25rem 1rem;
+  border-bottom: 1px solid #1e293b;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.tenantBadgeName {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tenantBadgeNumber {
+  font-size: 0.75rem;
+  color: #64748b;
+  font-family: monospace;
+  letter-spacing: 0.05em;
+}
+
+.nav {
+  list-style: none;
+  margin: 1rem 0;
+  flex: 1;
+}
+
+.nav li a {
+  display: block;
+  padding: 0.6rem 1.25rem;
+  color: #94a3b8;
+  text-decoration: none;
+  font-size: 0.9rem;
+  border-left: 3px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.nav li a:hover {
+  color: #f1f5f9;
+}
+
+.nav li a.active {
+  color: #f8fafc;
+  border-left-color: #3b82f6;
+  background: #1e293b;
+}
+
+.navDivider {
+  height: 1px;
+  background: #1e293b;
+  margin: 0.5rem 1.25rem;
+}
+
+.userArea {
+  padding: 1rem 1.25rem;
+  border-top: 1px solid #1e293b;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.userName {
+  font-size: 0.875rem;
+  color: #f1f5f9;
+  font-weight: 600;
+}
+
+.userRole {
+  font-size: 0.75rem;
+  color: #64748b;
+  margin-bottom: 0.5rem;
+}
+
+.logoutBtn {
+  background: none;
+  border: 1px solid #334155;
+  color: #94a3b8;
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.logoutBtn:hover {
+  background: #1e293b;
+  color: #f1f5f9;
+}
+
+.content {
+  flex: 1;
+  background: #f8fafc;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.pageArea {
+  padding: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Tenant context header — always visible at top of every page */
+.tenantHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.65rem 2rem;
+  background: white;
+  border-bottom: 1px solid #e2e8f0;
+  flex-shrink: 0;
+  gap: 1rem;
+}
+
+.tenantHeaderLeft {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.tenantHeaderName {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.tenantHeaderNumber {
+  font-size: 0.8rem;
+  color: #64748b;
+  font-family: monospace;
+  letter-spacing: 0.04em;
+}
+
+.tenantHeaderRight {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.tenantHeaderUser {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #374151;
+}
+
+.tenantHeaderRole {
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+
+.pageContent {
+  padding: 2rem;
+  flex: 1;
+  overflow-y: auto;
+}
+
+/* Impersonation banner */
+.impersonationBanner {
+  background: #7c3aed;
+  color: white;
+  padding: 0.65rem 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.875rem;
+  flex-shrink: 0;
+}
+
+.bannerLeft {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bannerIcon { font-size: 1rem; }
+
+.exitBtn {
+  background: rgba(255,255,255,0.15);
+  border: 1px solid rgba(255,255,255,0.35);
+  color: white;
+  border-radius: 6px;
+  padding: 0.3rem 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.exitBtn:hover { background: rgba(255,255,255,0.25); }
+
+@media (max-width: 640px) {
+  .shell {
+    flex-direction: column;
+  }
+  .sidebar {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 0.75rem 1rem;
+  }
+  .logo {
+    padding-bottom: 0;
+    flex: 1;
+  }
+  .tenantBadge {
+    display: none;
+  }
+  .nav {
+    display: flex;
+    margin: 0;
+    width: 100%;
+    order: 3;
+  }
+  .nav li a {
+    border-left: none;
+    border-bottom: 3px solid transparent;
+    padding: 0.5rem 0.75rem;
+  }
+  .nav li a.active {
+    border-left-color: transparent;
+    border-bottom-color: #3b82f6;
+    background: none;
+  }
+  .userArea {
+    border-top: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.75rem;
+    order: 2;
+    padding: 0;
+  }
+  .userRole { display: none; }
+  .pageContent {
+    padding: 1rem;
+  }
+  .tenantHeaderRight { display: none; }
+  .tenantHeaderNumber { display: none; }
+}

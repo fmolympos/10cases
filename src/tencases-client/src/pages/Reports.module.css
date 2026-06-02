@@ -1,0 +1,128 @@
+.page { max-width: 1200px; }
+
+.topBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.select {
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  background: white;
+  cursor: pointer;
+}
+
+.exportBtn {
+  padding: 0.45rem 1rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: white;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: #374151;
+  transition: background 0.15s;
+}
+
+.exportBtn:hover { background: #f1f5f9; }
+
+/* Tabs */
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 2px solid #e2e8f0;
+  margin-bottom: 1.5rem;
+}
+
+.tab {
+  padding: 0.6rem 1.25rem;
+  border: none;
+  background: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #64748b;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.tab:hover { color: #0f172a; }
+.tabActive  { color: #0f172a; border-bottom-color: #3b82f6; }
+
+/* Table */
+.tableWrap {
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  overflow: hidden;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  background: #0f172a;
+  color: white;
+  text-align: left;
+  padding: 0.7rem 1rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 0.65rem 1rem;
+  font-size: 0.875rem;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.table tr:last-child td { border-bottom: none; }
+.table tbody tr:hover td { background: #f8fafc; }
+
+.totalRow td {
+  background: #f8fafc;
+  border-top: 2px solid #e2e8f0;
+}
+
+.num   { text-align: right; font-variant-numeric: tabular-nums; }
+.mono  { font-size: 0.8rem; color: #64748b; }
+.muted { font-size: 0.8rem; color: #94a3b8; }
+
+.empty {
+  text-align: center;
+  color: #94a3b8;
+  padding: 3rem 1rem !important;
+}
+
+.status { padding: 1rem; color: #64748b; }
+.error  { color: #b91c1c; padding: 1rem; }
+
+/* Badges */
+.badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.badgeOpen      { background: #dbeafe; color: #1d4ed8; }
+.badgeSubmitted { background: #fef3c7; color: #92400e; }
+.badgeApproved  { background: #dcfce7; color: #15803d; }
+.badgeRejected  { background: #fee2e2; color: #b91c1c; }

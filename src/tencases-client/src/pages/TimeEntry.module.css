@@ -1,0 +1,150 @@
+.page { max-width: 900px; }
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 1.5rem;
+}
+
+.title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 0.25rem;
+}
+
+.periodLabel {
+  font-size: 0.875rem;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.rejectionNote {
+  font-size: 0.875rem;
+  color: #b91c1c;
+  margin-top: 0.25rem;
+  background: #fee2e2;
+  padding: 0.4rem 0.75rem;
+  border-radius: 6px;
+}
+
+.form {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+  background: white;
+  padding: 1rem;
+  border-radius: 10px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+.select, .input {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  outline: none;
+  background: white;
+}
+
+.select:focus, .input:focus {
+  border-color: #3b82f6;
+}
+
+.select { flex: 2; min-width: 160px; }
+.input  { flex: 1; min-width: 120px; }
+
+.addBtn {
+  background: #0f172a;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 0.55rem 1.25rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.addBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.submitBtn {
+  background: #16a34a;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 0.6rem 1.25rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.submitBtn:hover { background: #15803d; }
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+.table th {
+  background: #0f172a;
+  color: white;
+  text-align: left;
+  padding: 0.75rem 1rem;
+  font-size: 0.825rem;
+  font-weight: 600;
+}
+
+.table td {
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 0.875rem;
+}
+
+.table tfoot td {
+  border-top: 2px solid #e2e8f0;
+  border-bottom: none;
+  padding: 0.75rem 1rem;
+}
+
+.empty {
+  text-align: center;
+  color: #94a3b8;
+  padding: 2rem !important;
+}
+
+.deleteBtn {
+  background: none;
+  border: 1px solid #e2e8f0;
+  color: #ef4444;
+  padding: 0.25rem 0.6rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.deleteBtn:hover { background: #fee2e2; }
+
+.status { padding: 1rem; }
+.err    { color: #b91c1c; }
+
+/* Status badges */
+.badge {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.badgeOpen      { background: #dbeafe; color: #1d4ed8; }
+.badgeSubmitted { background: #fef3c7; color: #92400e; }
+.badgeApproved  { background: #dcfce7; color: #15803d; }
+.badgeRejected  { background: #fee2e2; color: #b91c1c; }

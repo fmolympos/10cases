@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TenCases.Api/TenCases.Api.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,195 @@
+.page { max-width: 1100px; }
+
+.pageHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+.title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.filterSelect {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  background: white;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 700px) {
+  .layout { grid-template-columns: 1fr; }
+}
+
+.list { list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
+
+.emptyList {
+  color: #94a3b8;
+  text-align: center;
+  padding: 2rem;
+  background: white;
+  border-radius: 10px;
+}
+
+.listItem {
+  background: white;
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  cursor: pointer;
+  border: 2px solid transparent;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  transition: border-color 0.15s;
+}
+
+.listItem:hover { border-color: #cbd5e1; }
+.listItemActive { border-color: #3b82f6 !important; }
+
+.listTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.25rem;
+}
+
+.periodRange { font-size: 0.875rem; font-weight: 600; color: #0f172a; }
+.employeeName { font-size: 0.8rem; color: #64748b; margin-top: 0.15rem; }
+
+.detail {
+  background: white;
+  border-radius: 10px;
+  padding: 1.5rem;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+.detailHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 1.25rem;
+}
+
+.detailHeader h2 { font-size: 1.1rem; font-weight: 700; color: #0f172a; }
+.detailMeta { font-size: 0.775rem; color: #64748b; font-family: monospace; margin-top: 0.2rem; }
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1.5rem;
+}
+
+.table th {
+  background: #f8fafc;
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.8rem;
+  color: #64748b;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.table td {
+  padding: 0.6rem 0.75rem;
+  font-size: 0.875rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.table tfoot td { border-top: 2px solid #e2e8f0; border-bottom: none; }
+
+.emptyTable { text-align: center; color: #94a3b8; padding: 1.5rem !important; }
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.approveBtn {
+  background: #16a34a;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 0.6rem 1.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.approveBtn:hover:not(:disabled) { background: #15803d; }
+.approveBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.rejectBtn {
+  background: white;
+  color: #ef4444;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  padding: 0.6rem 1.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rejectBtn:hover { background: #fee2e2; }
+
+.rejectForm { display: flex; flex-direction: column; gap: 0.5rem; flex: 1; }
+
+.rejectInput {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  resize: vertical;
+  outline: none;
+}
+
+.rejectInput:focus { border-color: #ef4444; }
+
+.rejectActions { display: flex; gap: 0.5rem; }
+
+.rejectConfirmBtn {
+  background: #ef4444;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 0.45rem 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.rejectConfirmBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.cancelBtn {
+  background: white;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  padding: 0.45rem 1rem;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.approvedNote {
+  font-size: 0.875rem;
+  color: #15803d;
+  background: #dcfce7;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+}
+
+.status { padding: 1rem; }
+.err { color: #b91c1c; }
+
+.badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.badgeOpen      { background: #dbeafe; color: #1d4ed8; }
+.badgeSubmitted { background: #fef3c7; color: #92400e; }
+.badgeApproved  { background: #dcfce7; color: #15803d; }
+.badgeRejected  { background: #fee2e2; color: #b91c1c; }

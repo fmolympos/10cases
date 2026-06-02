@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(cmd /c \"rmdir /s /q C:\\\\Users\\\\FlemmingMortensen\\\\source\\\\repos\\\\10cases\\\\src\\\\tencases-client\")"
+    ]
+  }
+}
