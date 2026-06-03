@@ -1,12 +1,12 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { tenantsApi, type TenantSummary } from '../api/tenants'
-import { useAuth } from '../context/AuthContext'
+import { useAuth, PLATFORM_AGREEMENT_NUMBER } from '../context/AuthContext'
 import styles from './Tenants.module.css'
 
 export default function Tenants() {
   const navigate = useNavigate()
-  const { switchTenant } = useAuth()
+  const { switchTenant, isPlatformTenant } = useAuth()
   const [tenants, setTenants]       = useState<TenantSummary[]>([])
   const [loading, setLoading]       = useState(true)
   const [error, setError]           = useState<string | null>(null)
@@ -118,7 +118,17 @@ export default function Tenants() {
                     <td>
                       <button
                         className={styles.switchBtn}
-                        disabled={!t.isActive || switching === t.id}
+                        disabled={
+                          !t.isActive ||
+                          switching === t.id ||
+                          // Can't switch to platform when already in platform
+                          (isPlatformTenant && t.agreementNumber === PLATFORM_AGREEMENT_NUMBER)
+                        }
+                        title={
+                          isPlatformTenant && t.agreementNumber === PLATFORM_AGREEMENT_NUMBER
+                            ? 'Already in this tenant'
+                            : undefined
+                        }
                         onClick={() => handleSwitch(t)}
                       >
                         {switching === t.id ? '…' : 'Skift til →'}

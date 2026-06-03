@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { useAuth } from './context/AuthContext'
+import { useAuth, PLATFORM_AGREEMENT_NUMBER } from './context/AuthContext'
 import Layout from './components/Layout'
 import PrivateRoute from './components/PrivateRoute'
 import Login from './pages/Login'
@@ -11,8 +11,15 @@ import Tenants from './pages/Tenants'
 import TenantUsers from './pages/TenantUsers'
 
 export default function App() {
-  const { isLoading } = useAuth()
+  const { isLoading, user, isPlatformTenant } = useAuth()
   if (isLoading) return null
+
+  // Default landing page depends on tenant context
+  const defaultRoute = isPlatformTenant
+    ? user?.appRole === 'SuperAdmin'
+      ? '/tenants'
+      : `/tenants/${user?.tenantId}/users`
+    : '/time-entry'
 
   return (
     <Routes>
@@ -20,20 +27,28 @@ export default function App() {
 
       <Route element={<PrivateRoute />}>
         <Route element={<Layout />}>
-          <Route path="/time-entry" element={<TimeEntry />} />
-          <Route path="/my-submissions" element={<MySubmissions />} />
-          <Route element={<PrivateRoute managerOnly />}>
-            <Route path="/approval-queue" element={<ApprovalQueue />} />
-            <Route path="/reports" element={<Reports />} />
+
+          {/* ── Time-entry features — hidden for platform tenant ─────────── */}
+          <Route element={<PrivateRoute notPlatformTenant />}>
+            <Route path="/time-entry"     element={<TimeEntry />} />
+            <Route path="/my-submissions" element={<MySubmissions />} />
           </Route>
+
+          <Route element={<PrivateRoute managerOnly notPlatformTenant />}>
+            <Route path="/approval-queue" element={<ApprovalQueue />} />
+            <Route path="/reports"        element={<Reports />} />
+          </Route>
+
+          {/* ── Admin features ───────────────────────────────────────────── */}
           <Route element={<PrivateRoute superAdminOnly />}>
             <Route path="/tenants" element={<Tenants />} />
           </Route>
-          {/* TenantAdmin can reach their own tenant's users; SuperAdmin can reach any */}
+
           <Route element={<PrivateRoute tenantAdminOrAbove />}>
             <Route path="/tenants/:tenantId/users" element={<TenantUsers />} />
           </Route>
-          <Route path="/" element={<Navigate to="/time-entry" replace />} />
+
+          <Route path="/" element={<Navigate to={defaultRoute} replace />} />
         </Route>
       </Route>
 

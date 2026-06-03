@@ -176,3 +176,5 @@ Staff (non-manager, non-admin) can view registered hours but cannot approve.
 8. As super admin i want tenant admin only to be able to assign following roles: manager, employee (medarbejder) and tenant admin, so a tenant admin can't see other data belonging to other tenants.
 9. As super admin i want to be able to shift between tenants, so i can se data in other tenants.
 10. as tenant admin i want to be able to create new, update, read and bar users and give them roles for my own tenant.
+
+11. As tenant admin i want no time entry, periods and approval in the platform \#100001 tenant, so tenant admin doesn't confuses platform with a normal tenant.

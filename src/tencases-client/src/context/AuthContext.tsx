@@ -22,12 +22,17 @@ interface AuthState {
 
 export type AppRole = 'Employee' | 'Manager' | 'TenantAdmin' | 'SuperAdmin'
 
+/** The platform tenant never has real time-entry data — hide those features for it. */
+export const PLATFORM_AGREEMENT_NUMBER = 100001
+
 interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
   switchTenant: (tenantId: string, tenantName: string) => Promise<void>
   exitTenant: () => void
   isManagerOrAbove: boolean
+  /** True when the current token is scoped to the platform tenant (#100001). */
+  isPlatformTenant: boolean
   isImpersonating: boolean
   /** Roles the current user is allowed to assign to others */
   assignableRoles: AppRole[]
@@ -110,6 +115,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const isImpersonating = state.user?.isImpersonating === 'true'
 
+  const isPlatformTenant =
+    parseInt(state.user?.agreementNumber ?? '0', 10) === PLATFORM_AGREEMENT_NUMBER
+
   const assignableRoles: AppRole[] =
     state.user?.appRole === 'SuperAdmin'
       ? ['Employee', 'Manager', 'TenantAdmin', 'SuperAdmin']
@@ -119,7 +127,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider value={{
       ...state,
       login, logout, switchTenant, exitTenant,
-      isManagerOrAbove, isImpersonating, assignableRoles,
+      isManagerOrAbove, isImpersonating, isPlatformTenant, assignableRoles,
     }}>
       {children}
     </AuthContext.Provider>

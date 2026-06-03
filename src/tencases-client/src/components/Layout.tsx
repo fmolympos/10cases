@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import styles from './Layout.module.css'
 
 export default function Layout() {
-  const { user, logout, exitTenant, isManagerOrAbove, isImpersonating } = useAuth()
+  const { user, logout, exitTenant, isManagerOrAbove, isImpersonating, isPlatformTenant } = useAuth()
   const isSuperAdmin = user?.appRole === 'SuperAdmin'
   const navigate = useNavigate()
 
@@ -30,28 +30,33 @@ export default function Layout() {
         )}
 
         <ul className={styles.nav}>
-          <li>
-            <NavLink to="/time-entry" className={({ isActive }) => isActive ? styles.active : ''}>
-              Tidsregistrering
-            </NavLink>
-          </li>
-          <li>
-            <NavLink to="/my-submissions" className={({ isActive }) => isActive ? styles.active : ''}>
-              Mine perioder
-            </NavLink>
-          </li>
-          {isManagerOrAbove && (
+          {/* Time-entry features are not available in the platform tenant */}
+          {!isPlatformTenant && (
             <>
               <li>
-                <NavLink to="/approval-queue" className={({ isActive }) => isActive ? styles.active : ''}>
-                  Godkendelse
+                <NavLink to="/time-entry" className={({ isActive }) => isActive ? styles.active : ''}>
+                  Time registration
                 </NavLink>
               </li>
               <li>
-                <NavLink to="/reports" className={({ isActive }) => isActive ? styles.active : ''}>
-                  Rapporter
+                <NavLink to="/my-submissions" className={({ isActive }) => isActive ? styles.active : ''}>
+                  My periods
                 </NavLink>
               </li>
+              {isManagerOrAbove && (
+                <>
+                  <li>
+                    <NavLink to="/approval-queue" className={({ isActive }) => isActive ? styles.active : ''}>
+                      Approval
+                    </NavLink>
+                  </li>
+                  <li>
+                    <NavLink to="/reports" className={({ isActive }) => isActive ? styles.active : ''}>
+                      Reports
+                    </NavLink>
+                  </li>
+                </>
+              )}
             </>
           )}
           {user?.appRole === 'TenantAdmin' && !isImpersonating && (
@@ -110,7 +115,6 @@ export default function Layout() {
             </div>
             <div className={styles.tenantHeaderRight}>
               <span className={styles.tenantHeaderUser}>{user?.fullName}</span>
-              <span className={styles.tenantHeaderRole}>{user?.appRole}</span>
             </div>
           </div>
           <div className={styles.pageContent}>

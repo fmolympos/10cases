@@ -4,6 +4,137 @@
 
 ---
 
+## 0. Running the Application in Development
+
+### Prerequisites
+
+| Tool | Minimum version | Check |
+|------|----------------|-------|
+| .NET SDK | 10.0 | `dotnet --version` |
+| Node.js | 20 LTS | `node --version` |
+| npm | 10 | `npm --version` |
+| EF Core CLI | 10.x | `dotnet ef --version` |
+
+Install the EF Core CLI if missing:
+```bash
+dotnet tool install --global dotnet-ef
+```
+
+---
+
+### First-time setup
+
+Run these once after cloning the repository.
+
+```bash
+# Install frontend dependencies
+cd src/tencases-client
+npm install
+```
+
+The API has no separate restore step — `dotnet run` restores NuGet packages automatically.
+
+---
+
+### Starting the application
+
+The API and frontend must run in **two separate terminals** simultaneously.
+
+**Terminal 1 — API**
+
+```bash
+cd src/TenCases.Api
+dotnet run --launch-profile http
+```
+
+The API starts on `http://localhost:5167`.
+
+On first run, the following happens automatically:
+1. `master.sqlite` is created and migrated.
+2. The **DevSeeder** runs — it creates the Platform tenant and the SuperAdmin account.
+3. `100001.sqlite` (the platform tenant database) is created with `EnsureCreated`.
+
+Expected output when seeding completes:
+```
+info: TenCases.Api.Data.AppDbContext[0]
+      DevSeeder: created admin@tencases.dev in 100001.sqlite
+info: Microsoft.Hosting.Lifetime[14]
+      Now listening on: http://localhost:5167
+```
+
+**Terminal 2 — Frontend**
+
+```bash
+cd src/tencases-client
+npm run dev
+```
+
+The frontend starts on `http://localhost:5173`. Vite proxies all `/api` requests to `http://localhost:5167` automatically — no configuration needed.
+
+Open **http://localhost:5173** in your browser.
+
+---
+
+### Default dev credentials
+
+| Field | Value |
+|-------|-------|
+| Email | `admin@tencases.dev` |
+| Password | `Admin1234!` |
+| Role | SuperAdmin |
+| Tenant | Platform (#100001) |
+
+The SuperAdmin is in the platform tenant, which has no time-entry features. To test time registration, create a regular tenant first via the **Tenants** page.
+
+---
+
+### Resetting the database
+
+If you change a data model and need a clean slate:
+
+```bash
+# Stop the API first, then from src/TenCases.Api:
+Remove-Item *.sqlite          # Windows PowerShell
+# or
+rm *.sqlite                   # macOS / Linux
+```
+
+Then restart the API — all databases are recreated from scratch and the DevSeeder re-seeds the SuperAdmin account.
+
+> **Note:** Only tenant databases (`100001.sqlite`, `482317.sqlite` etc.) need to be deleted after a schema change. `master.sqlite` uses EF Core migrations and must **not** be deleted unless you also want to lose the tenant registry.
+
+If you only changed the master schema (Tenants, UserEmailLookups, RefreshTokens):
+
+```bash
+# Generate a master migration from src/TenCases.Api
+dotnet ef migrations add <Name> --context MasterDbContext --output-dir Data/MasterMigrations
+# Restart — migration is applied automatically
+```
+
+If you only changed the tenant schema (Users, Departments, Cases, TimeEntries etc.):
+
+```bash
+# Delete only the tenant .sqlite files, not master.sqlite
+Remove-Item *.sqlite -Exclude master.sqlite    # Windows PowerShell
+# or
+rm $(ls *.sqlite | grep -v master.sqlite)      # macOS / Linux
+# Restart — EnsureCreated recreates tenant DBs from the current model
+```
+
+---
+
+### Useful dev endpoints
+
+The OpenAPI schema is available while running in Development:
+
+```
+http://localhost:5167/openapi/v1.json
+```
+
+Import it into Postman, Insomnia, or Bruno for a full list of endpoints with request/response shapes.
+
+---
+
 ## 1. Project Overview
 
 10Cases is a multi-tenant SaaS platform for time registration. Employees log hours against cases/projects. Managers approve hours per period (weekly or monthly). The system provides full data isolation per tenant, role-based access control, Excel/CSV export, and an internal audit log.
