@@ -52,9 +52,15 @@ public class PeriodsController(AppDbContext db) : ControllerBase
         var query = db.ApprovalPeriods
             .Where(p => p.TenantId == tenantId);
 
-        // Managers only see their own department; TenantAdmin/SuperAdmin see all
-        if (User.AppRole() == UserRole.Manager && departmentId.HasValue)
-            query = query.Where(p => p.DepartmentId == departmentId.Value);
+        // Managers see all their departments; TenantAdmin/SuperAdmin see everything
+        if (User.AppRole() == UserRole.Manager)
+        {
+            var managerDeptIds = User.DepartmentIds();
+            if (departmentId.HasValue)
+                query = query.Where(p => p.DepartmentId == departmentId.Value);
+            else if (managerDeptIds.Count > 0)
+                query = query.Where(p => managerDeptIds.Contains(p.DepartmentId));
+        }
 
         if (year.HasValue)
             query = query.Where(p => p.PeriodStart.Year == year.Value);
@@ -79,6 +85,7 @@ public class PeriodsController(AppDbContext db) : ControllerBase
         var period = await db.ApprovalPeriods
             .Include(p => p.User)
             .Include(p => p.TimeEntries).ThenInclude(e => e.Case)
+            .Include(p => p.TimeEntries).ThenInclude(e => e.SalaryPart)
             .FirstOrDefaultAsync(p => p.Id == id && p.TenantId == User.TenantId(), ct);
 
         if (period is null) return NotFound();
@@ -94,7 +101,10 @@ public class PeriodsController(AppDbContext db) : ControllerBase
             period.ApprovedByUserId, period.ApprovedAt, period.RejectionNote,
             period.TimeEntries.Select(e => new TimeEntryDto(
                 e.Id, e.CaseId, e.Case.Name, e.ApprovalPeriodId,
-                e.Date, e.Hours, e.Note, e.CreatedAt, e.UpdatedAt)).ToList()));
+                e.Date, e.Hours,
+                e.SalaryPartId, e.SalaryPart?.Name,
+                e.CostPrice, e.SalesPrice,
+                e.Note, e.CreatedAt, e.UpdatedAt)).ToList()));
     }
 
     // POST api/periods/{id}/submit — employee submits their period for approval
@@ -174,8 +184,7 @@ public class PeriodsController(AppDbContext db) : ControllerBase
     {
         var role = User.AppRole();
         if (role is UserRole.TenantAdmin or UserRole.SuperAdmin) return true;
-        var departmentId = User.DepartmentId();
-        return departmentId.HasValue && period.DepartmentId == departmentId.Value;
+        return User.DepartmentIds().Contains(period.DepartmentId);
     }
 
     private static PeriodSummaryDto ToPeriodSummary(ApprovalPeriod p) =>

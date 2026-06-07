@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
-import { authApi } from '../api/auth'
+import { authApi, type TenantOption } from '../api/auth'
 import { post } from '../api/client'
 
 interface TokenClaims {
@@ -8,11 +8,19 @@ interface TokenClaims {
   tenantId: string
   tenantName: string
   agreementNumber: string   // stored as string in JWT, parse to int when needed
+  /** JSON array of dept GUIDs: '["id1","id2"]' */
   departmentId?: string
   appRole: 'Employee' | 'Manager' | 'TenantAdmin' | 'SuperAdmin'
   fullName: string
   isImpersonating?: string
   exp: number
+}
+
+/** Parse the departmentId JWT claim (JSON array) into a string array. */
+function parseDepartmentIds(raw?: string): string[] {
+  if (!raw) return []
+  try { return JSON.parse(raw) as string[] }
+  catch { return raw ? [raw] : [] }   // backward compat: single Guid string
 }
 
 interface AuthState {
@@ -26,7 +34,13 @@ export type AppRole = 'Employee' | 'Manager' | 'TenantAdmin' | 'SuperAdmin'
 export const PLATFORM_AGREEMENT_NUMBER = 100001
 
 interface AuthContextValue extends AuthState {
-  login: (email: string, password: string) => Promise<void>
+  /**
+   * Returns null on success (single tenant or already selected).
+   * Returns TenantOption[] when the user has multiple tenants and must pick one.
+   */
+  login: (email: string, password: string) => Promise<TenantOption[] | null>
+  selectTenant: (email: string, password: string, agreementNumber: number) => Promise<void>
+  switchMyTenant: (agreementNumber: number) => Promise<void>
   logout: () => Promise<void>
   switchTenant: (tenantId: string, tenantName: string) => Promise<void>
   exitTenant: () => void
@@ -34,6 +48,8 @@ interface AuthContextValue extends AuthState {
   /** True when the current token is scoped to the platform tenant (#100001). */
   isPlatformTenant: boolean
   isImpersonating: boolean
+  /** All department IDs the user belongs to (parsed from JWT). */
+  departmentIds: string[]
   /** Roles the current user is allowed to assign to others */
   assignableRoles: AppRole[]
 }
@@ -73,8 +89,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setState({ user: null, isLoading: false })
   }, [])
 
-  const login = useCallback(async (email: string, password: string) => {
-    const { accessToken, refreshToken } = await authApi.login(email, password)
+  const login = useCallback(async (email: string, password: string): Promise<TenantOption[] | null> => {
+    const result = await authApi.login(email, password)
+    if (result.requiresTenantSelection && result.tenants) {
+      // Caller must show tenant picker, then call selectTenant
+      return result.tenants
+    }
+    const { accessToken, refreshToken } = result as { accessToken: string; refreshToken: string }
+    localStorage.setItem(ACCESS_KEY, accessToken)
+    localStorage.setItem(REFRESH_KEY, refreshToken)
+    setState({ user: parseJwt(accessToken), isLoading: false })
+    return null
+  }, [])
+
+  const selectTenant = useCallback(async (
+    email: string, password: string, agreementNumber: number
+  ) => {
+    const { accessToken, refreshToken } = await authApi.selectTenant(email, password, agreementNumber)
     localStorage.setItem(ACCESS_KEY, accessToken)
     localStorage.setItem(REFRESH_KEY, refreshToken)
     setState({ user: parseJwt(accessToken), isLoading: false })
@@ -87,6 +118,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem(REFRESH_KEY)
     localStorage.removeItem(ORIG_KEY)
     setState({ user: null, isLoading: false })
+  }, [])
+
+  const switchMyTenant = useCallback(async (agreementNumber: number) => {
+    const { accessToken, refreshToken } = await authApi.switchMyTenant(agreementNumber)
+    localStorage.setItem(ACCESS_KEY, accessToken)
+    localStorage.setItem(REFRESH_KEY, refreshToken)
+    localStorage.removeItem(ORIG_KEY)  // clear any impersonation state
+    setState({ user: parseJwt(accessToken), isLoading: false })
   }, [])
 
   const switchTenant = useCallback(async (tenantId: string, tenantName: string) => {
@@ -118,6 +157,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isPlatformTenant =
     parseInt(state.user?.agreementNumber ?? '0', 10) === PLATFORM_AGREEMENT_NUMBER
 
+  const departmentIds = parseDepartmentIds(state.user?.departmentId)
+
   const assignableRoles: AppRole[] =
     state.user?.appRole === 'SuperAdmin'
       ? ['Employee', 'Manager', 'TenantAdmin', 'SuperAdmin']
@@ -126,8 +167,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider value={{
       ...state,
-      login, logout, switchTenant, exitTenant,
-      isManagerOrAbove, isImpersonating, isPlatformTenant, assignableRoles,
+      login, selectTenant, switchMyTenant, logout, switchTenant, exitTenant,
+      isManagerOrAbove, isImpersonating, isPlatformTenant, departmentIds, assignableRoles,
     }}>
       {children}
     </AuthContext.Provider>

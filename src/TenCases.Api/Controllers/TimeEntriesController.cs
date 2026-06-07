@@ -16,7 +16,11 @@ public class TimeEntriesController(AppDbContext db, PeriodService periodService)
     // GET api/time-entries?periodId=...
     // Returns all entries for the calling user in a given period.
     [HttpGet]
-    public async Task<IActionResult> List([FromQuery] Guid? periodId, CancellationToken ct)
+    public async Task<IActionResult> List(
+        [FromQuery] Guid? periodId,
+        [FromQuery] DateOnly? startDate,
+        [FromQuery] DateOnly? endDate,
+        CancellationToken ct)
     {
         var tenantId = User.TenantId();
         var userId = User.UserId();
@@ -27,11 +31,20 @@ public class TimeEntriesController(AppDbContext db, PeriodService periodService)
         if (periodId.HasValue)
             query = query.Where(e => e.ApprovalPeriodId == periodId.Value);
 
+        if (startDate.HasValue)
+            query = query.Where(e => e.Date >= startDate.Value);
+
+        if (endDate.HasValue)
+            query = query.Where(e => e.Date <= endDate.Value);
+
         var entries = await query
             .OrderBy(e => e.Date)
             .Select(e => new TimeEntryDto(
                 e.Id, e.CaseId, e.Case.Name, e.ApprovalPeriodId,
-                e.Date, e.Hours, e.Note, e.CreatedAt, e.UpdatedAt))
+                e.Date, e.Hours,
+                e.SalaryPartId, e.SalaryPart != null ? e.SalaryPart.Name : null,
+                e.CostPrice, e.SalesPrice,
+                e.Note, e.CreatedAt, e.UpdatedAt))
             .ToListAsync(ct);
 
         return Ok(entries);
@@ -43,24 +56,51 @@ public class TimeEntriesController(AppDbContext db, PeriodService periodService)
     {
         var entry = await db.TimeEntries
             .Include(e => e.Case)
+            .Include(e => e.SalaryPart)
             .FirstOrDefaultAsync(e => e.Id == id && e.TenantId == User.TenantId(), ct);
 
         if (entry is null) return NotFound();
         if (entry.UserId != User.UserId()) return Forbid();
 
         return Ok(ToDto(entry));
+
     }
 
     // POST api/time-entries
     [HttpPost]
     public async Task<IActionResult> Create(CreateTimeEntryRequest request, CancellationToken ct)
     {
-        var tenantId = User.TenantId();
-        var userId = User.UserId();
-        var departmentId = User.DepartmentId();
+        var tenantId    = User.TenantId();
+        var userId      = User.UserId();
+        var deptIds     = User.DepartmentIds();
 
-        if (departmentId is null)
-            return BadRequest(new { error = "User must belong to a department to register time." });
+        if (deptIds.Count == 0)
+            return BadRequest(new { error = "User must belong to at least one department to register time." });
+
+        // Employees and Managers may not register time in the future
+        var role = User.AppRole();
+        if (role is UserRole.Employee or UserRole.Manager &&
+            request.Date > DateOnly.FromDateTime(DateTime.UtcNow))
+            return BadRequest(new { error = "Time entries cannot be registered for future dates." });
+
+        // If user has multiple departments, a departmentId must be specified in the request
+        Guid effectiveDeptId;
+        if (deptIds.Count == 1)
+        {
+            effectiveDeptId = deptIds[0];
+        }
+        else if (request.DepartmentId.HasValue && deptIds.Contains(request.DepartmentId.Value))
+        {
+            effectiveDeptId = request.DepartmentId.Value;
+        }
+        else
+        {
+            return BadRequest(new
+            {
+                error = "You belong to multiple departments. Specify which one to register time for.",
+                departmentIds = deptIds,
+            });
+        }
 
         // Verify case belongs to tenant and is active
         var @case = await db.Cases.FirstOrDefaultAsync(
@@ -70,23 +110,81 @@ public class TimeEntriesController(AppDbContext db, PeriodService periodService)
 
         // Resolve or create the period for this date
         var period = await periodService.GetOrCreateAsync(
-            tenantId, userId, departmentId.Value, request.Date, ct);
+            tenantId, userId, effectiveDeptId, request.Date, ct);
 
         if (period.Status != PeriodStatus.Open)
             return Conflict(new { error = $"Period is {period.Status} and cannot be modified." });
 
+        // ── Resolve salary part prices ────────────────────────────────────────
+        // Priority: (1) UserSalaryPart override, (2) SalaryPart default, (3) zeros
+        Guid?   resolvedSalaryPartId = null;
+        decimal resolvedCostPrice    = 0;
+        decimal resolvedSalesPrice   = 0;
+        string? resolvedPartName     = null;
+
+        if (request.SalaryPartId.HasValue)
+        {
+            // Caller specified a salary part — look for user-level override first
+            var usp = await db.UserSalaryParts
+                .Include(x => x.SalaryPart)
+                .FirstOrDefaultAsync(
+                    x => x.UserId == userId && x.SalaryPartId == request.SalaryPartId.Value, ct);
+
+            if (usp is not null)
+            {
+                resolvedSalaryPartId = usp.SalaryPartId;
+                resolvedCostPrice    = usp.CostPrice;
+                resolvedSalesPrice   = usp.SalesPrice;
+                resolvedPartName     = usp.SalaryPart.Name;
+            }
+            else
+            {
+                // No user-level assignment; fall back to salary part defaults
+                var sp = await db.SalaryParts.FirstOrDefaultAsync(
+                    s => s.Id == request.SalaryPartId.Value && s.TenantId == tenantId, ct);
+                if (sp is not null)
+                {
+                    resolvedSalaryPartId = sp.Id;
+                    resolvedCostPrice    = sp.CostPrice;
+                    resolvedSalesPrice   = sp.SalesPrice;
+                    resolvedPartName     = sp.Name;
+                }
+            }
+        }
+        else
+        {
+            // No salary part specified — auto-resolve from user's single assignment (if any)
+            var userParts = await db.UserSalaryParts
+                .Include(x => x.SalaryPart)
+                .Where(x => x.UserId == userId && x.SalaryPart.TenantId == tenantId && x.SalaryPart.IsActive)
+                .ToListAsync(ct);
+
+            if (userParts.Count == 1)
+            {
+                var usp = userParts[0];
+                resolvedSalaryPartId = usp.SalaryPartId;
+                resolvedCostPrice    = usp.CostPrice;
+                resolvedSalesPrice   = usp.SalesPrice;
+                resolvedPartName     = usp.SalaryPart.Name;
+            }
+            // If 0 or >1 salary parts and none specified, prices stay at 0
+        }
+
         var entry = new TimeEntry
         {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            UserId = userId,
-            CaseId = request.CaseId,
+            Id               = Guid.NewGuid(),
+            TenantId         = tenantId,
+            UserId           = userId,
+            CaseId           = request.CaseId,
             ApprovalPeriodId = period.Id,
-            Date = request.Date,
-            Hours = request.Hours,
-            Note = request.Note,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow,
+            Date             = request.Date,
+            Hours            = request.Hours,
+            SalaryPartId     = resolvedSalaryPartId,
+            CostPrice        = resolvedCostPrice,
+            SalesPrice       = resolvedSalesPrice,
+            Note             = request.Note,
+            CreatedAt        = DateTime.UtcNow,
+            UpdatedAt        = DateTime.UtcNow,
         };
 
         db.TimeEntries.Add(entry);
@@ -94,7 +192,10 @@ public class TimeEntriesController(AppDbContext db, PeriodService periodService)
 
         return CreatedAtAction(nameof(Get), new { id = entry.Id },
             new TimeEntryDto(entry.Id, entry.CaseId, @case.Name, period.Id,
-                entry.Date, entry.Hours, entry.Note, entry.CreatedAt, entry.UpdatedAt));
+                entry.Date, entry.Hours,
+                resolvedSalaryPartId, resolvedPartName,
+                resolvedCostPrice, resolvedSalesPrice,
+                entry.Note, entry.CreatedAt, entry.UpdatedAt));
     }
 
     // PUT api/time-entries/{id}
@@ -110,6 +211,12 @@ public class TimeEntriesController(AppDbContext db, PeriodService periodService)
         if (entry.UserId != User.UserId()) return Forbid();
         if (entry.ApprovalPeriod.Status != PeriodStatus.Open)
             return Conflict(new { error = $"Period is {entry.ApprovalPeriod.Status} and cannot be modified." });
+
+        // Employees and Managers may not register time in the future
+        var updateRole = User.AppRole();
+        if (updateRole is UserRole.Employee or UserRole.Manager &&
+            entry.Date > DateOnly.FromDateTime(DateTime.UtcNow))
+            return BadRequest(new { error = "Time entries cannot be registered for future dates." });
 
         if (request.CaseId.HasValue)
         {
@@ -148,13 +255,23 @@ public class TimeEntriesController(AppDbContext db, PeriodService periodService)
 
     private static TimeEntryDto ToDto(TimeEntry e) =>
         new(e.Id, e.CaseId, e.Case.Name, e.ApprovalPeriodId,
-            e.Date, e.Hours, e.Note, e.CreatedAt, e.UpdatedAt);
+            e.Date, e.Hours,
+            e.SalaryPartId, e.SalaryPart?.Name,
+            e.CostPrice, e.SalesPrice,
+            e.Note, e.CreatedAt, e.UpdatedAt);
 }
 
 public record TimeEntryDto(
     Guid Id, Guid CaseId, string CaseName, Guid ApprovalPeriodId,
-    DateOnly Date, decimal Hours, string? Note,
+    DateOnly Date, decimal Hours,
+    Guid? SalaryPartId, string? SalaryPartName,
+    decimal CostPrice, decimal SalesPrice,
+    string? Note,
     DateTime CreatedAt, DateTime UpdatedAt);
 
-public record CreateTimeEntryRequest(Guid CaseId, DateOnly Date, decimal Hours, string? Note);
+public record CreateTimeEntryRequest(
+    Guid CaseId, DateOnly Date, decimal Hours,
+    string? Note, Guid? DepartmentId,
+    Guid? SalaryPartId = null);
+
 public record UpdateTimeEntryRequest(Guid? CaseId, decimal? Hours, string? Note);

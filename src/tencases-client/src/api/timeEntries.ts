@@ -7,6 +7,10 @@ export interface TimeEntry {
   approvalPeriodId: string
   date: string
   hours: number
+  salaryPartId: string | null
+  salaryPartName: string | null
+  costPrice: number
+  salesPrice: number
   note: string | null
   createdAt: string
   updatedAt: string
@@ -31,16 +35,28 @@ export interface PeriodDetail extends Period {
 
 export interface Case {
   id: string
+  caseNo: string
   name: string
-  status: 'Active' | 'Archived'
+  description: string | null
+  startDate: string | null
+  endDate: string | null
+  status: 'NotStarted' | 'Active' | 'Paused' | 'Archived'
+  departments: { id: string; name: string }[]
 }
 
 export const timeEntriesApi = {
-  list: (periodId?: string) =>
-    get<TimeEntry[]>(`/time-entries${periodId ? `?periodId=${periodId}` : ''}`),
+  list: (params?: { periodId?: string; startDate?: string; endDate?: string }) => {
+    const qs = new URLSearchParams()
+    if (params?.periodId)  qs.set('periodId',  params.periodId)
+    if (params?.startDate) qs.set('startDate', params.startDate)
+    if (params?.endDate)   qs.set('endDate',   params.endDate)
+    return get<TimeEntry[]>(`/time-entries${qs.size ? `?${qs}` : ''}`)
+  },
 
-  create: (body: { caseId: string; date: string; hours: number; note?: string }) =>
-    post<TimeEntry>('/time-entries', body),
+  create: (body: {
+    caseId: string; date: string; hours: number;
+    note?: string; departmentId?: string; salaryPartId?: string
+  }) => post<TimeEntry>('/time-entries', body),
 
   update: (id: string, body: { caseId?: string; hours?: number; note?: string }) =>
     put<TimeEntry>(`/time-entries/${id}`, body),

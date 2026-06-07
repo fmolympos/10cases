@@ -17,14 +17,29 @@ public class AuthController(
     TokenService tokenService,
     IServiceScopeFactory scopeFactory) : ControllerBase
 {
-    // ── Helper: resolve UserManager in a fresh scope scoped to a specific tenant DB.
-    // AppDbContext options are baked in at construction time, so we MUST create a
-    // new DI scope and set TenantResolver BEFORE anything else is resolved there.
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
     private UserManager<User> GetUserManagerFor(IServiceScope scope, int agreementNumber)
     {
         var resolver = scope.ServiceProvider.GetRequiredService<TenantResolver>();
         resolver.AgreementNumber = agreementNumber;
         return scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+    }
+
+    private static async Task<User?> FindUserWithDepartments(IServiceScope scope, string email)
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Users
+            .Include(u => u.Departments)
+            .FirstOrDefaultAsync(u => u.NormalizedEmail == email.ToUpperInvariant());
+    }
+
+    private static async Task<User?> FindUserByIdWithDepartments(IServiceScope scope, Guid userId)
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Users
+            .Include(u => u.Departments)
+            .FirstOrDefaultAsync(u => u.Id == userId);
     }
 
     // ── POST api/auth/register-tenant ─────────────────────────────────────────
@@ -52,7 +67,7 @@ public class AuthController(
         masterDb.Tenants.Add(tenant);
         await masterDb.SaveChangesAsync();
 
-        await tenantFactory.EnsureMigratedAsync(agreementNumber);
+        await tenantFactory.EnsureReadyAsync(agreementNumber);
 
         using var scope = scopeFactory.CreateScope();
         var userManager = GetUserManagerFor(scope, agreementNumber);
@@ -76,51 +91,132 @@ public class AuthController(
             return BadRequest(new { errors = result.Errors.Select(e => e.Description) });
         }
 
-        masterDb.UserEmailLookups.Add(new UserEmailLookup
-        {
-            NormalizedEmail = request.Email.ToUpperInvariant(),
-            AgreementNumber = agreementNumber,
-        });
+        AddEmailLookup(request.Email, agreementNumber);
         await masterDb.SaveChangesAsync();
 
         return Ok(new { tenantId = tenant.Id, slug = tenant.Slug, agreementNumber });
     }
 
     // ── POST api/auth/login ───────────────────────────────────────────────────
+    //
+    // Single tenant  → authenticates immediately, returns TokenResponse.
+    // Multiple tenants → returns { requiresTenantSelection, tenants } so the
+    //                    client can show a picker, then call /select-tenant.
 
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginRequest request)
     {
-        // Step 1: look up which tenant DB the user belongs to
+        var lookups = await masterDb.UserEmailLookups
+            .Where(l => l.NormalizedEmail == request.Email.ToUpperInvariant())
+            .ToListAsync();
+
+        if (lookups.Count == 0)
+            return Unauthorized(new { error = "Invalid credentials." });
+
+        if (lookups.Count == 1)
+            return await AuthenticateForTenant(request.Email, request.Password, lookups[0].AgreementNumber);
+
+        // Multiple tenants — validate the password in each and return matching ones
+        var validTenants = new List<TenantOption>();
+        foreach (var lookup in lookups)
+        {
+            using var scope  = scopeFactory.CreateScope();
+            var userManager  = GetUserManagerFor(scope, lookup.AgreementNumber);
+            var user         = await FindUserWithDepartments(scope, request.Email);
+            if (user is null || !user.IsActive) continue;
+            if (!await userManager.CheckPasswordAsync(user, request.Password)) continue;
+
+            var tenant = await masterDb.Tenants
+                .FirstOrDefaultAsync(t => t.AgreementNumber == lookup.AgreementNumber);
+            if (tenant is null || !tenant.IsActive) continue;
+
+            validTenants.Add(new TenantOption(
+                tenant.AgreementNumber, tenant.Name, user.Role.ToString()));
+        }
+
+        if (validTenants.Count == 0)
+            return Unauthorized(new { error = "Invalid credentials." });
+
+        if (validTenants.Count == 1)
+            return await AuthenticateForTenant(request.Email, request.Password, validTenants[0].AgreementNumber);
+
+        // Multiple valid tenants — let the client pick
+        return Ok(new { requiresTenantSelection = true, tenants = validTenants });
+    }
+
+    // ── POST api/auth/select-tenant ───────────────────────────────────────────
+    // Called after login returns requiresTenantSelection = true.
+
+    [HttpPost("select-tenant")]
+    public Task<IActionResult> SelectTenant(SelectTenantRequest request) =>
+        AuthenticateForTenant(request.Email, request.Password, request.AgreementNumber);
+
+    // ── POST api/auth/refresh ─────────────────────────────────────────────────
+
+    // ── GET api/auth/my-tenants ───────────────────────────────────────────────
+    // Returns all tenants the current user has access to, so the UI can
+    // show a tenant switcher.
+
+    [Authorize]
+    [HttpGet("my-tenants")]
+    public async Task<IActionResult> MyTenants()
+    {
+        var normalizedEmail = (User.UserEmail() ?? string.Empty).ToUpperInvariant();
+
+        var agreementNumbers = await masterDb.UserEmailLookups
+            .Where(l => l.NormalizedEmail == normalizedEmail)
+            .Select(l => l.AgreementNumber)
+            .ToListAsync();
+
+        var tenants = await masterDb.Tenants
+            .Where(t => agreementNumbers.Contains(t.AgreementNumber) && t.IsActive)
+            .Select(t => new TenantOption(t.AgreementNumber, t.Name, ""))
+            .ToListAsync();
+
+        return Ok(tenants);
+    }
+
+    // ── POST api/auth/switch-my-tenant/{agreementNumber} ──────────────────────
+    // Authenticated users switch to one of their own tenants without re-entering
+    // their password. The JWT proves identity; we verify they actually have a
+    // user record in the target tenant before issuing a new token.
+
+    [Authorize]
+    [HttpPost("switch-my-tenant/{agreementNumber:int}")]
+    public async Task<IActionResult> SwitchMyTenant(int agreementNumber)
+    {
+        var email = User.UserEmail() ?? string.Empty;
+
+        // Verify they have access to the requested tenant
         var lookup = await masterDb.UserEmailLookups
-            .FirstOrDefaultAsync(l => l.NormalizedEmail == request.Email.ToUpperInvariant());
+            .FirstOrDefaultAsync(l =>
+                l.NormalizedEmail == email.ToUpperInvariant() &&
+                l.AgreementNumber == agreementNumber);
 
         if (lookup is null)
-            return Unauthorized(new { error = "Invalid credentials." });
+            return Forbid();
 
-        // Step 2: open a fresh scope pointing at that tenant's DB
+        var tenant = await masterDb.Tenants
+            .FirstOrDefaultAsync(t => t.AgreementNumber == agreementNumber);
+
+        if (tenant is null || !tenant.IsActive)
+            return NotFound(new { error = "Tenant not found or inactive." });
+
         using var scope = scopeFactory.CreateScope();
-        var userManager = GetUserManagerFor(scope, lookup.AgreementNumber);
+        var userManager = GetUserManagerFor(scope, agreementNumber);
+        var user        = await FindUserWithDepartments(scope, email);
 
-        // Step 3: authenticate
-        var user = await userManager.FindByEmailAsync(request.Email);
         if (user is null || !user.IsActive)
-            return Unauthorized(new { error = "Invalid credentials." });
+            return Unauthorized(new { error = "Account not found in target tenant." });
 
-        if (!await userManager.CheckPasswordAsync(user, request.Password))
-            return Unauthorized(new { error = "Invalid credentials." });
-
-        // Step 4: issue tokens
-        var tenant       = await masterDb.Tenants.FindAsync(user.TenantId);
-        var accessToken  = tokenService.CreateAccessToken(
-            user, tenant?.Name ?? "", tenant?.AgreementNumber ?? 0);
+        var accessToken  = tokenService.CreateAccessToken(user, tenant.Name, tenant.AgreementNumber);
         var refreshToken = TokenService.CreateRefreshToken();
 
         masterDb.RefreshTokens.Add(new RefreshToken
         {
             Id              = Guid.NewGuid(),
             UserId          = user.Id,
-            AgreementNumber = lookup.AgreementNumber,
+            AgreementNumber = agreementNumber,
             Token           = refreshToken,
             ExpiresAt       = DateTime.UtcNow.AddDays(7),
             CreatedAt       = DateTime.UtcNow,
@@ -129,8 +225,6 @@ public class AuthController(
 
         return Ok(new TokenResponse(accessToken, refreshToken));
     }
-
-    // ── POST api/auth/refresh ─────────────────────────────────────────────────
 
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh(RefreshRequest request)
@@ -141,16 +235,15 @@ public class AuthController(
         if (stored is null || stored.ExpiresAt < DateTime.UtcNow)
             return Unauthorized(new { error = "Invalid or expired refresh token." });
 
-        using var scope = scopeFactory.CreateScope();
-        var userManager = GetUserManagerFor(scope, stored.AgreementNumber);
+        using var scope  = scopeFactory.CreateScope();
+        var userManager  = GetUserManagerFor(scope, stored.AgreementNumber);
+        var user         = await FindUserByIdWithDepartments(scope, stored.UserId);
 
-        var user = await userManager.FindByIdAsync(stored.UserId.ToString());
         if (user is null || !user.IsActive)
             return Unauthorized(new { error = "Account is inactive." });
 
-        // Rotate
         stored.IsRevoked = true;
-        var newRefresh = TokenService.CreateRefreshToken();
+        var newRefresh   = TokenService.CreateRefreshToken();
         masterDb.RefreshTokens.Add(new RefreshToken
         {
             Id              = Guid.NewGuid(),
@@ -168,7 +261,7 @@ public class AuthController(
         return Ok(new TokenResponse(accessToken, newRefresh));
     }
 
-    // ── POST api/auth/switch-tenant/{tenantId} ────────────────────────────────
+    // ── POST api/auth/switch-tenant/{tenantId} (SuperAdmin impersonation) ─────
 
     [Authorize]
     [HttpPost("switch-tenant/{tenantId:guid}")]
@@ -180,13 +273,13 @@ public class AuthController(
         if (tenant is null || !tenant.IsActive)
             return NotFound(new { error = "Tenant not found or inactive." });
 
-        // SuperAdmin lives in their own tenant DB — the middleware already set the resolver
-        using var scope = scopeFactory.CreateScope();
         var callerAgreementNumber = int.Parse(
             User.FindFirst(AppClaims.AgreementNumber)!.Value);
-        var userManager = GetUserManagerFor(scope, callerAgreementNumber);
 
-        var user = await userManager.FindByIdAsync(User.UserId().ToString());
+        using var scope = scopeFactory.CreateScope();
+        var userManager = GetUserManagerFor(scope, callerAgreementNumber);
+        var user = await FindUserByIdWithDepartments(scope, User.UserId());
+
         if (user is null) return Unauthorized();
 
         var token = tokenService.CreateImpersonationToken(
@@ -209,9 +302,66 @@ public class AuthController(
         }
         return NoContent();
     }
+
+    // ── Private helpers ───────────────────────────────────────────────────────
+
+    private async Task<IActionResult> AuthenticateForTenant(
+        string email, string password, int agreementNumber)
+    {
+        var lookup = await masterDb.UserEmailLookups.FindAsync(
+            [email.ToUpperInvariant(), agreementNumber]);
+
+        if (lookup is null)
+            return Unauthorized(new { error = "Invalid credentials." });
+
+        using var scope  = scopeFactory.CreateScope();
+        var userManager  = GetUserManagerFor(scope, agreementNumber);
+        var user         = await FindUserWithDepartments(scope, email);
+
+        if (user is null || !user.IsActive)
+            return Unauthorized(new { error = "Invalid credentials." });
+
+        if (!await userManager.CheckPasswordAsync(user, password))
+            return Unauthorized(new { error = "Invalid credentials." });
+
+        var tenant      = await masterDb.Tenants.FindAsync(user.TenantId);
+        var accessToken = tokenService.CreateAccessToken(
+            user, tenant?.Name ?? "", tenant?.AgreementNumber ?? 0);
+        var refreshToken = TokenService.CreateRefreshToken();
+
+        masterDb.RefreshTokens.Add(new RefreshToken
+        {
+            Id              = Guid.NewGuid(),
+            UserId          = user.Id,
+            AgreementNumber = agreementNumber,
+            Token           = refreshToken,
+            ExpiresAt       = DateTime.UtcNow.AddDays(7),
+            CreatedAt       = DateTime.UtcNow,
+        });
+        await masterDb.SaveChangesAsync();
+
+        return Ok(new TokenResponse(accessToken, refreshToken));
+    }
+
+    private void AddEmailLookup(string email, int agreementNumber)
+    {
+        var key = new { e = email.ToUpperInvariant(), a = agreementNumber };
+        if (!masterDb.UserEmailLookups.Any(l =>
+                l.NormalizedEmail == key.e && l.AgreementNumber == key.a))
+        {
+            masterDb.UserEmailLookups.Add(new UserEmailLookup
+            {
+                NormalizedEmail = key.e,
+                AgreementNumber = agreementNumber,
+            });
+        }
+    }
+
 }
 
 public record RegisterTenantRequest(string CompanyName, string AdminName, string Email, string Password);
 public record LoginRequest(string Email, string Password);
+public record SelectTenantRequest(string Email, string Password, int AgreementNumber);
 public record RefreshRequest(string RefreshToken);
 public record TokenResponse(string AccessToken, string RefreshToken);
+public record TenantOption(int AgreementNumber, string Name, string Role);

@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { tenantUsersApi, type Department, type UserDto, type UserRole } from '../api/tenantUsers'
+import { employeeTypesApi, type EmployeeTypeDto } from '../api/employeeTypes'
 import { tenantsApi } from '../api/tenants'
 import { useAuth, type AppRole } from '../context/AuthContext'
 import styles from './TenantUsers.module.css'
@@ -18,11 +19,12 @@ export default function TenantUsers() {
   const { assignableRoles, user: authUser } = useAuth()
   const isSuperAdmin = authUser?.appRole === 'SuperAdmin'
 
-  const [tenantName,   setTenantName]   = useState('')
-  const [users,        setUsers]        = useState<UserDto[]>([])
-  const [departments,  setDepartments]  = useState<Department[]>([])
-  const [loading,      setLoading]      = useState(true)
-  const [error,        setError]        = useState<string | null>(null)
+  const [tenantName,     setTenantName]     = useState('')
+  const [users,          setUsers]          = useState<UserDto[]>([])
+  const [departments,    setDepartments]    = useState<Department[]>([])
+  const [employeeTypes,  setEmployeeTypes]  = useState<EmployeeTypeDto[]>([])
+  const [loading,        setLoading]        = useState(true)
+  const [error,          setError]          = useState<string | null>(null)
 
   // modal state
   const [modal,        setModal]        = useState<'create' | 'edit' | 'password' | 'dept' | null>(null)
@@ -36,14 +38,16 @@ export default function TenantUsers() {
     setError(null)
     try {
       // getById works for both SuperAdmin and TenantAdmin (own tenant)
-      const [tenant, users, depts] = await Promise.all([
+      const [tenant, users, depts, types] = await Promise.all([
         tenantsApi.getById(tenantId),
         tenantUsersApi.listUsers(tenantId),
         tenantUsersApi.listDepartments(tenantId),
+        employeeTypesApi.list(),
       ])
       setTenantName(tenant.name)
       setUsers(users)
       setDepartments(depts)
+      setEmployeeTypes(types.filter(t => t.isActive))
     } catch (e: any) {
       setError(e.message)
     } finally {
@@ -130,6 +134,7 @@ export default function TenantUsers() {
                   <th>Navn</th>
                   <th>Email</th>
                   <th>Rolle</th>
+                  <th>Medarbejdertype</th>
                   <th>Afdeling</th>
                   <th>Status</th>
                   <th></th>
@@ -137,7 +142,7 @@ export default function TenantUsers() {
               </thead>
               <tbody>
                 {users.length === 0 && (
-                  <tr><td colSpan={6} className={styles.empty}>Ingen brugere</td></tr>
+                  <tr><td colSpan={7} className={styles.empty}>Ingen brugere</td></tr>
                 )}
                 {users
                   // TenantAdmin must not see SuperAdmin accounts
@@ -147,7 +152,14 @@ export default function TenantUsers() {
                     <td className={styles.name}>{u.fullName}</td>
                     <td className={styles.email}>{u.email}</td>
                     <td><RoleBadge role={u.role} /></td>
-                    <td className={styles.muted}>{u.departmentName ?? '—'}</td>
+                    <td className={styles.muted}>
+                      {u.employeeTypeName ?? <span style={{ color: '#cbd5e1' }}>—</span>}
+                    </td>
+                    <td className={styles.muted}>
+                      {u.departments.length === 0
+                        ? '—'
+                        : u.departments.map(d => d.name).join(', ')}
+                    </td>
                     <td>
                       {u.isActive
                         ? <span className={styles.badgeActive}>Aktiv</span>
@@ -187,6 +199,7 @@ export default function TenantUsers() {
         <UserFormModal
           tenantId={tenantId}
           departments={departments}
+          employeeTypes={employeeTypes}
           assignableRoles={assignableRoles}
           onSaved={u => { setUsers(prev => [u, ...prev]); closeModal() }}
           onClose={closeModal}
@@ -196,6 +209,7 @@ export default function TenantUsers() {
         <UserFormModal
           tenantId={tenantId}
           departments={departments}
+          employeeTypes={employeeTypes}
           assignableRoles={assignableRoles}
           existing={editTarget}
           onSaved={u => { setUsers(prev => prev.map(x => x.id === u.id ? u : x)); closeModal() }}
@@ -223,40 +237,53 @@ export default function TenantUsers() {
 // ── User create / edit modal ───────────────────────────────────────────────────
 
 function UserFormModal({
-  tenantId, departments, assignableRoles, existing, onSaved, onClose,
+  tenantId, departments, employeeTypes, assignableRoles, existing, onSaved, onClose,
 }: {
   tenantId: string
   departments: Department[]
+  employeeTypes: EmployeeTypeDto[]
   assignableRoles: AppRole[]
   existing?: UserDto
   onSaved: (u: UserDto) => void
   onClose: () => void
 }) {
   const isEdit = !!existing
-  const [fullName,     setFullName]     = useState(existing?.fullName ?? '')
-  const [email,        setEmail]        = useState(existing?.email ?? '')
-  const [password,     setPassword]     = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [role,         setRole]         = useState<UserRole>(existing?.role ?? 'Employee')
-  const [deptId,       setDeptId]       = useState(existing?.departmentId ?? '')
-  const [isActive,     setIsActive]     = useState(existing?.isActive ?? true)
+  const [fullName,        setFullName]       = useState(existing?.fullName ?? '')
+  const [email,           setEmail]          = useState(existing?.email ?? '')
+  const [password,        setPassword]       = useState('')
+  const [showPassword,    setShowPassword]   = useState(false)
+  const [role,            setRole]           = useState<UserRole>(existing?.role ?? 'Employee')
+  const [selectedDepts,   setSelectedDepts]  = useState<Set<string>>(
+    () => new Set(existing?.departments.map(d => d.id) ?? [])
+  )
+  const [employeeTypeId,  setEmployeeTypeId] = useState<string>(existing?.employeeTypeId ?? '')
+  const [isActive,        setIsActive]       = useState(existing?.isActive ?? true)
   const [saving,  setSaving]  = useState(false)
   const [errors,  setErrors]  = useState<string[]>([])
+
+  function toggleDept(id: string) {
+    setSelectedDepts(prev => {
+      const next = new Set(prev)
+      next.has(id) ? next.delete(id) : next.add(id)
+      return next
+    })
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setErrors([])
     setSaving(true)
     try {
-      const deptIdVal = deptId || null
       let saved: UserDto
+      const deptIds = [...selectedDepts]
+      const etId = employeeTypeId || undefined
       if (isEdit && existing) {
         saved = await tenantUsersApi.updateUser(tenantId, existing.id, {
-          fullName, email, role, departmentId: deptIdVal, isActive,
+          fullName, email, role, departmentIds: deptIds, isActive, employeeTypeId: etId,
         })
       } else {
         saved = await tenantUsersApi.createUser(tenantId, {
-          fullName, email, password, role, departmentId: deptIdVal,
+          fullName, email, password, role, departmentIds: deptIds, employeeTypeId: etId,
         })
       }
       onSaved(saved)
@@ -317,16 +344,39 @@ function UserFormModal({
             </select>
           </label>
 
-          <label className={styles.label}>
-            Afdeling
-            <select className={styles.input} value={deptId}
-              onChange={e => setDeptId(e.target.value)}>
-              <option value="">— Ingen afdeling —</option>
-              {departments.map(d => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
-          </label>
+          {employeeTypes.length > 0 && (
+            <label className={styles.label}>
+              Medarbejdertype
+              <select
+                className={styles.input}
+                value={employeeTypeId}
+                onChange={e => setEmployeeTypeId(e.target.value)}
+              >
+                <option value="">— Ingen —</option>
+                {employeeTypes.map(et => (
+                  <option key={et.id} value={et.id}>{et.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {departments.length > 0 && (
+            <div className={styles.label}>
+              Departments
+              <div className={styles.deptCheckList}>
+                {departments.map(d => (
+                  <label key={d.id} className={styles.checkItem}>
+                    <input
+                      type="checkbox"
+                      checked={selectedDepts.has(d.id)}
+                      onChange={() => toggleDept(d.id)}
+                    />
+                    {d.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
 
           {isEdit && (
             <label className={styles.checkLabel}>

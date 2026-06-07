@@ -1,4 +1,6 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Text.Json;
 using TenCases.Api.Auth;
 using TenCases.Api.Models;
 
@@ -15,11 +17,38 @@ public static class ClaimsPrincipalExtensions
         Guid.Parse(user.FindFirstValue(AppClaims.TenantId)
             ?? throw new InvalidOperationException("No tenantId claim."));
 
+    /// Returns all department IDs the user belongs to (empty list = no department).
+    public static IReadOnlyList<Guid> DepartmentIds(this ClaimsPrincipal user)
+    {
+        var raw = user.FindFirstValue(AppClaims.DepartmentId);
+        if (string.IsNullOrEmpty(raw)) return [];
+        try
+        {
+            var ids = JsonSerializer.Deserialize<List<string>>(raw) ?? [];
+            return ids.Select(Guid.Parse).ToList();
+        }
+        catch
+        {
+            // Backward compat: old tokens had a single Guid string
+            if (Guid.TryParse(raw, out var single))
+                return [single];
+            return [];
+        }
+    }
+
+    /// Returns the first department ID, or null. Convenience for single-dept users.
     public static Guid? DepartmentId(this ClaimsPrincipal user)
     {
-        var val = user.FindFirstValue(AppClaims.DepartmentId);
-        return val is null ? null : Guid.Parse(val);
+        var ids = user.DepartmentIds();
+        return ids.Count > 0 ? ids[0] : null;
     }
+
+    /// Returns the user's email address regardless of how the claim is stored
+    /// (the JWT middleware may map "email" → ClaimTypes.Email).
+    public static string? UserEmail(this ClaimsPrincipal user) =>
+        user.FindFirstValue(ClaimTypes.Email)           // mapped by JWT middleware
+     ?? user.FindFirstValue("email")                    // raw claim name
+     ?? user.FindFirstValue(JwtRegisteredClaimNames.Email);
 
     public static UserRole AppRole(this ClaimsPrincipal user) =>
         Enum.Parse<UserRole>(user.FindFirstValue(AppClaims.Role)

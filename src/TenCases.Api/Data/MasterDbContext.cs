@@ -28,7 +28,8 @@ public class MasterDbContext(DbContextOptions<MasterDbContext> options) : DbCont
 
         modelBuilder.Entity<UserEmailLookup>(e =>
         {
-            e.HasKey(u => u.NormalizedEmail);
+            // Composite PK — same email can belong to multiple tenants
+            e.HasKey(u => new { u.NormalizedEmail, u.AgreementNumber });
         });
 
         modelBuilder.Entity<RefreshToken>(e =>

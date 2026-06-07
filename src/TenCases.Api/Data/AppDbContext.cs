@@ -14,6 +14,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     : IdentityDbContext<User, IdentityRole<Guid>, Guid>(options)
 {
     public DbSet<Department> Departments => Set<Department>();
+    public DbSet<EmployeeType>   EmployeeTypes   => Set<EmployeeType>();
+    public DbSet<SalaryPart>     SalaryParts     => Set<SalaryPart>();
+    public DbSet<UserSalaryPart> UserSalaryParts => Set<UserSalaryPart>();
     public DbSet<Case> Cases => Set<Case>();
     public DbSet<ApprovalPeriod> ApprovalPeriods => Set<ApprovalPeriod>();
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
@@ -28,10 +31,35 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             e.Property(u => u.Role).HasConversion<string>();
             e.Ignore(u => u.Tenant);
-            e.HasOne(u => u.Department)
-             .WithMany(d => d.Users)
-             .HasForeignKey(u => u.DepartmentId)
+            e.HasOne(u => u.EmployeeType)
+             .WithMany(et => et.Users)
+             .HasForeignKey(u => u.EmployeeTypeId)
              .OnDelete(DeleteBehavior.SetNull);
+            e.HasMany(u => u.Departments)
+             .WithMany(d => d.Users)
+             .UsingEntity("UserDepartments");
+        });
+
+        // Explicit join entity so we can store per-user price overrides
+        modelBuilder.Entity<UserSalaryPart>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.SalaryPartId });
+            e.HasOne(x => x.User)
+             .WithMany(u => u.UserSalaryParts)
+             .HasForeignKey(x => x.UserId)
+             .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.SalaryPart)
+             .WithMany(s => s.UserSalaryParts)
+             .HasForeignKey(x => x.SalaryPartId)
+             .OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.CostPrice).HasPrecision(18, 4);
+            e.Property(x => x.SalesPrice).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<SalaryPart>(e =>
+        {
+            e.Property(s => s.CostPrice).HasPrecision(18, 4);
+            e.Property(s => s.SalesPrice).HasPrecision(18, 4);
         });
 
         modelBuilder.Entity<Department>(e =>
@@ -45,10 +73,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             e.Property(c => c.Status).HasConversion<string>();
             e.Ignore(c => c.Tenant);
+            e.HasIndex(c => new { c.TenantId, c.CaseNo }).IsUnique();
             e.HasOne(c => c.CreatedByUser)
              .WithMany()
              .HasForeignKey(c => c.CreatedByUserId)
              .OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(c => c.Departments)
+             .WithMany(d => d.Cases)
+             .UsingEntity("CaseDepartments");
         });
 
         modelBuilder.Entity<ApprovalPeriod>(e =>
@@ -72,7 +104,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.Entity<TimeEntry>(e =>
         {
             e.Property(t => t.Hours).HasPrecision(5, 2);
+            e.Property(t => t.CostPrice).HasPrecision(18, 4);
+            e.Property(t => t.SalesPrice).HasPrecision(18, 4);
             e.Ignore(t => t.Tenant);
+            e.HasOne(t => t.SalaryPart)
+             .WithMany()
+             .HasForeignKey(t => t.SalaryPartId)
+             .OnDelete(DeleteBehavior.SetNull);
             e.HasOne(t => t.User)
              .WithMany(u => u.TimeEntries)
              .HasForeignKey(t => t.UserId)

@@ -114,7 +114,8 @@ public class ReportService(AppDbContext db)
             .Where(e => e.TenantId == f.TenantId);
 
         if (f.DepartmentId.HasValue)
-            entryQuery = entryQuery.Where(e => e.User.DepartmentId == f.DepartmentId);
+            entryQuery = entryQuery.Where(e =>
+                e.User.Departments.Any(d => d.Id == f.DepartmentId.Value));
         if (f.Year.HasValue)
             entryQuery = entryQuery.Where(e => e.ApprovalPeriod.PeriodStart.Year  == f.Year);
         if (f.Month.HasValue)

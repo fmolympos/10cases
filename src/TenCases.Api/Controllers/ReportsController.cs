@@ -112,10 +112,9 @@ public class ReportsController(ReportService reports) : ControllerBase
     private ReportFilter BuildFilter(
         Guid? departmentId, int? year, int? month, Guid? userId, Guid? caseId)
     {
-        // Managers are scoped to their own department unless overridden by TenantAdmin/SuperAdmin
-        var effectiveDept = User.AppRole() == UserRole.Manager
-            ? (departmentId ?? User.DepartmentId())
-            : departmentId;
+        // Managers default to their first department; TenantAdmin/SuperAdmin see all
+        var effectiveDept = departmentId
+            ?? (User.AppRole() == UserRole.Manager ? User.DepartmentId() : null);
 
         return new ReportFilter(User.TenantId(), effectiveDept, year, month, userId, caseId);
     }

@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using TenCases.Api.Models;
@@ -17,6 +18,8 @@ public class TokenService(IOptions<JwtSettings> jwtOptions)
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.Secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
+        var deptIds = user.Departments.Select(d => d.Id.ToString()).ToList();
+
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub,  user.Id.ToString()),
@@ -27,10 +30,9 @@ public class TokenService(IOptions<JwtSettings> jwtOptions)
             new(AppClaims.AgreementNumber, agreementNumber.ToString()),
             new(AppClaims.Role,            user.Role.ToString()),
             new(AppClaims.FullName,        user.FullName),
+            // departmentIds stored as JSON array: ["guid1","guid2"]
+            new(AppClaims.DepartmentId,    JsonSerializer.Serialize(deptIds)),
         };
-
-        if (user.DepartmentId.HasValue)
-            claims.Add(new Claim(AppClaims.DepartmentId, user.DepartmentId.Value.ToString()));
 
         var token = new JwtSecurityToken(
             issuer: _jwt.Issuer,
@@ -59,6 +61,7 @@ public class TokenService(IOptions<JwtSettings> jwtOptions)
             new(AppClaims.AgreementNumber, targetAgreementNumber.ToString()),
             new(AppClaims.Role,            superAdmin.Role.ToString()),
             new(AppClaims.FullName,        superAdmin.FullName),
+            new(AppClaims.DepartmentId,    JsonSerializer.Serialize(new List<string>())),
             new(AppClaims.IsImpersonating, "true"),
         };
 

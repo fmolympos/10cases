@@ -1,11 +1,58 @@
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { authApi, type TenantOption } from '../api/auth'
 import { useAuth } from '../context/AuthContext'
 import styles from './Layout.module.css'
 
 export default function Layout() {
-  const { user, logout, exitTenant, isManagerOrAbove, isImpersonating, isPlatformTenant } = useAuth()
+  const { user, logout, exitTenant, switchMyTenant, isManagerOrAbove, isImpersonating, isPlatformTenant } = useAuth()
   const isSuperAdmin = user?.appRole === 'SuperAdmin'
   const navigate = useNavigate()
+
+  // ── Tenant switcher state ─────────────────────────────────────────────────
+  const [tenants,        setTenants]        = useState<TenantOption[] | null>(null)
+  const [switchOpen,     setSwitchOpen]     = useState(false)
+  const [switchLoading,  setSwitchLoading]  = useState(false)
+  const [switching,      setSwitching]      = useState<number | null>(null)
+  const dropdownRef = useRef<HTMLDivElement>(null)
+
+  // Load other tenants lazily when the switcher is opened
+  async function openSwitcher() {
+    setSwitchOpen(o => !o)
+    if (!tenants) {
+      setSwitchLoading(true)
+      try {
+        const list = await authApi.myTenants()
+        setTenants(list)
+      } catch { setTenants([]) }
+      finally { setSwitchLoading(false) }
+    }
+  }
+
+  // Close on outside click
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node))
+        setSwitchOpen(false)
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [])
+
+  async function handleSwitchTenant(agreementNumber: number) {
+    setSwitching(agreementNumber)
+    try {
+      await switchMyTenant(agreementNumber)
+      setSwitchOpen(false)
+      setTenants(null)      // reset so it re-fetches for the new tenant
+      navigate('/')
+    } catch { /* error shown by global handler */ }
+    finally { setSwitching(null) }
+  }
+
+  // Other tenants (exclude current)
+  const currentAgreementNumber = parseInt(user?.agreementNumber ?? '0', 10)
+  const otherTenants = tenants?.filter(t => t.agreementNumber !== currentAgreementNumber) ?? []
 
   async function handleLogout() {
     await logout()
@@ -23,9 +70,41 @@ export default function Layout() {
         <div className={styles.logo}>10Cases</div>
 
         {user && (
-          <div className={styles.tenantBadge}>
-            <span className={styles.tenantBadgeName}>{user.tenantName}</span>
-            <span className={styles.tenantBadgeNumber}>#{user.agreementNumber}</span>
+          <div className={styles.tenantBadgeWrap} ref={dropdownRef}>
+            <button
+              className={styles.tenantBadge}
+              onClick={openSwitcher}
+              title="Switch tenant"
+            >
+              <span className={styles.tenantBadgeName}>{user.tenantName}</span>
+              <span className={styles.tenantBadgeBottom}>
+                <span className={styles.tenantBadgeNumber}>#{user.agreementNumber}</span>
+                {/* show chevron only if we know there are multiple tenants or haven't checked yet */}
+                <span className={styles.tenantChevron}>⌄</span>
+              </span>
+            </button>
+
+            {switchOpen && (
+              <div className={styles.tenantDropdown}>
+                <p className={styles.tenantDropdownTitle}>Switch workspace</p>
+                {switchLoading && <p className={styles.tenantDropdownLoading}>Loading…</p>}
+                {!switchLoading && otherTenants.length === 0 && (
+                  <p className={styles.tenantDropdownEmpty}>No other workspaces</p>
+                )}
+                {otherTenants.map(t => (
+                  <button
+                    key={t.agreementNumber}
+                    className={styles.tenantDropdownItem}
+                    disabled={switching === t.agreementNumber}
+                    onClick={() => handleSwitchTenant(t.agreementNumber)}
+                  >
+                    <span className={styles.tenantDropdownName}>{t.name}</span>
+                    <span className={styles.tenantDropdownNum}>#{t.agreementNumber}</span>
+                    {switching === t.agreementNumber && <span> …</span>}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -41,6 +120,11 @@ export default function Layout() {
               <li>
                 <NavLink to="/my-submissions" className={({ isActive }) => isActive ? styles.active : ''}>
                   My periods
+                </NavLink>
+              </li>
+              <li>
+                <NavLink to="/cases" className={({ isActive }) => isActive ? styles.active : ''}>
+                  Cases
                 </NavLink>
               </li>
               {isManagerOrAbove && (
@@ -68,6 +152,42 @@ export default function Layout() {
                   className={({ isActive }) => isActive ? styles.active : ''}
                 >
                   Brugerstyring
+                </NavLink>
+              </li>
+              <li>
+                <NavLink to="/employee-types" className={({ isActive }) => isActive ? styles.active : ''}>
+                  Employee types
+                </NavLink>
+              </li>
+              <li>
+                <NavLink to="/salary-parts" className={({ isActive }) => isActive ? styles.active : ''}>
+                  Salary parts
+                </NavLink>
+              </li>
+              <li>
+                <NavLink to="/salary-parts/assignments" className={({ isActive }) => isActive ? styles.active : ''}>
+                  Assignments
+                </NavLink>
+              </li>
+            </>
+          )}
+          {/* SuperAdmin sees admin pages when impersonating a tenant */}
+          {isSuperAdmin && isImpersonating && (
+            <>
+              <li className={styles.navDivider} />
+              <li>
+                <NavLink to="/employee-types" className={({ isActive }) => isActive ? styles.active : ''}>
+                  Employee types
+                </NavLink>
+              </li>
+              <li>
+                <NavLink to="/salary-parts" className={({ isActive }) => isActive ? styles.active : ''}>
+                  Salary parts
+                </NavLink>
+              </li>
+              <li>
+                <NavLink to="/salary-parts/assignments" className={({ isActive }) => isActive ? styles.active : ''}>
+                  Assignments
                 </NavLink>
               </li>
             </>

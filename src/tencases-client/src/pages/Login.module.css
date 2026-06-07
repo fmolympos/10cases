@@ -85,3 +85,54 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* Tenant picker */
+.tenantList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+}
+
+.tenantBtn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  text-align: left;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  width: 100%;
+}
+
+.tenantBtn:hover:not(:disabled) {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
+}
+
+.tenantBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.tenantName {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.tenantMeta {
+  font-size: 0.775rem;
+  color: #94a3b8;
+  font-family: monospace;
+}
+
+.backLink {
+  background: none;
+  border: none;
+  color: #3b82f6;
+  cursor: pointer;
+  font-size: 0.875rem;
+  padding: 0;
+}
+.backLink:hover { text-decoration: underline; }

@@ -178,3 +178,7 @@ Staff (non-manager, non-admin) can view registered hours but cannot approve.
 10. as tenant admin i want to be able to create new, update, read and bar users and give them roles for my own tenant.
 
 11. As tenant admin i want no time entry, periods and approval in the platform \#100001 tenant, so tenant admin doesn't confuses platform with a normal tenant.
+12. As super admin i want cases to be added with following fields (caseno string unique for tenant, startdata datetime, enddate datetime)
+13. as super admin i want casestatus in cases to be extended with following statuses ("NotStarted", "Paused")
+
+14. As super admin, tenant admin, manager and employee I want to be able to crud cases for a tenant.

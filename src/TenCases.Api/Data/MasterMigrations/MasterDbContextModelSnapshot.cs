@@ -92,7 +92,7 @@ namespace TenCases.Api.Data.MasterMigrations
                     b.Property<int>("AgreementNumber")
                         .HasColumnType("INTEGER");
 
-                    b.HasKey("NormalizedEmail");
+                    b.HasKey("NormalizedEmail", "AgreementNumber");
 
                     b.ToTable("UserEmailLookups");
                 });

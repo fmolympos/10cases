@@ -7,6 +7,10 @@ import TimeEntry from './pages/TimeEntry'
 import MySubmissions from './pages/MySubmissions'
 import ApprovalQueue from './pages/ApprovalQueue'
 import Reports from './pages/Reports'
+import Cases from './pages/Cases'
+import SalaryParts from './pages/SalaryParts'
+import SalaryPartAssignments from './pages/SalaryPartAssignments'
+import EmployeeTypes from './pages/EmployeeTypes'
 import Tenants from './pages/Tenants'
 import TenantUsers from './pages/TenantUsers'
 
@@ -32,6 +36,7 @@ export default function App() {
           <Route element={<PrivateRoute notPlatformTenant />}>
             <Route path="/time-entry"     element={<TimeEntry />} />
             <Route path="/my-submissions" element={<MySubmissions />} />
+            <Route path="/cases"          element={<Cases />} />
           </Route>
 
           <Route element={<PrivateRoute managerOnly notPlatformTenant />}>
@@ -46,6 +51,9 @@ export default function App() {
 
           <Route element={<PrivateRoute tenantAdminOrAbove />}>
             <Route path="/tenants/:tenantId/users" element={<TenantUsers />} />
+            <Route path="/salary-parts" element={<SalaryParts />} />
+            <Route path="/salary-parts/assignments" element={<SalaryPartAssignments />} />
+            <Route path="/employee-types" element={<EmployeeTypes />} />
           </Route>
 
           <Route path="/" element={<Navigate to={defaultRoute} replace />} />

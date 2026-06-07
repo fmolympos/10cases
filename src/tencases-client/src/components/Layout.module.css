@@ -20,13 +20,25 @@
   padding: 0 1.25rem 1rem;
 }
 
-.tenantBadge {
-  padding: 0.6rem 1.25rem 1rem;
+.tenantBadgeWrap {
+  position: relative;
   border-bottom: 1px solid #1e293b;
+}
+
+.tenantBadge {
+  width: 100%;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.6rem 1.25rem 1rem;
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
+  text-align: left;
+  transition: background 0.15s;
 }
+
+.tenantBadge:hover { background: #1e293b; }
 
 .tenantBadgeName {
   font-size: 0.85rem;
@@ -37,11 +49,88 @@
   text-overflow: ellipsis;
 }
 
+.tenantBadgeBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .tenantBadgeNumber {
   font-size: 0.75rem;
   color: #64748b;
   font-family: monospace;
   letter-spacing: 0.05em;
+}
+
+.tenantChevron {
+  font-size: 0.85rem;
+  color: #475569;
+  line-height: 1;
+}
+
+/* Tenant switcher dropdown */
+.tenantDropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  z-index: 200;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  padding: 0.5rem 0;
+}
+
+.tenantDropdownTitle {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  padding: 0.25rem 1rem 0.4rem;
+}
+
+.tenantDropdownLoading,
+.tenantDropdownEmpty {
+  font-size: 0.8rem;
+  color: #64748b;
+  padding: 0.4rem 1rem 0.6rem;
+}
+
+.tenantDropdownItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.5rem 1rem;
+  text-align: left;
+  transition: background 0.12s;
+  gap: 0.5rem;
+}
+
+.tenantDropdownItem:hover:not(:disabled) { background: #334155; }
+.tenantDropdownItem:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.tenantDropdownName {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #e2e8f0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tenantDropdownNum {
+  font-size: 0.72rem;
+  color: #64748b;
+  font-family: monospace;
+  flex-shrink: 0;
 }
 
 .nav {

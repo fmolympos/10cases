@@ -83,16 +83,17 @@ public class TenantUsersController(
         if (!CanManageTenant(tenantId)) return Forbid();
 
         var users = await db.Users
+            .Include(u => u.Departments)
+            .Include(u => u.EmployeeType)
             .Where(u => u.TenantId == tenantId)
             .OrderBy(u => u.FullName)
-            .Select(u => new UserDto(
-                u.Id, u.FullName, u.Email!,
-                u.Role, u.DepartmentId,
-                u.Department != null ? u.Department.Name : null,
-                u.IsActive, u.CreatedAt))
             .ToListAsync(ct);
 
-        return Ok(users);
+        return Ok(users.Select(u => new UserDto(
+            u.Id, u.FullName, u.Email!, u.Role,
+            u.Departments.Select(d => new DeptRef(d.Id, d.Name)).ToList(),
+            u.EmployeeTypeId, u.EmployeeType?.Name,
+            u.IsActive, u.CreatedAt)));
     }
 
     [HttpPost("users")]
@@ -107,43 +108,60 @@ public class TenantUsersController(
         var tenant = await masterDb.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId, ct);
         if (tenant is null) return NotFound();
 
+        var departments = req.DepartmentIds.Count > 0
+            ? await db.Departments
+                .Where(d => d.TenantId == tenantId && req.DepartmentIds.Contains(d.Id))
+                .ToListAsync(ct)
+            : [];
+
+        // Validate employee type if provided
+        if (req.EmployeeTypeId.HasValue &&
+            !await db.EmployeeTypes.AnyAsync(
+                et => et.Id == req.EmployeeTypeId.Value && et.TenantId == tenantId, ct))
+            return BadRequest(new { error = "Employee type not found." });
+
         var user = new User
         {
-            Id           = Guid.NewGuid(),
-            TenantId     = tenantId,
-            DepartmentId = req.DepartmentId,
-            FullName     = req.FullName,
-            Email        = req.Email,
-            UserName     = req.Email,
-            Role         = req.Role,
-            IsActive     = true,
-            CreatedAt    = DateTime.UtcNow,
+            Id             = Guid.NewGuid(),
+            TenantId       = tenantId,
+            FullName       = req.FullName,
+            Email          = req.Email,
+            UserName       = req.Email,
+            Role           = req.Role,
+            Departments    = departments,
+            EmployeeTypeId = req.EmployeeTypeId,
+            IsActive       = true,
+            CreatedAt      = DateTime.UtcNow,
         };
 
         var result = await userManager.CreateAsync(user, req.Password);
         if (!result.Succeeded)
             return BadRequest(new { errors = result.Errors.Select(e => e.Description) });
 
-        // Register email routing in master
-        var existing = await masterDb.UserEmailLookups
-            .FindAsync([req.Email.ToUpperInvariant()], ct);
-        if (existing is null)
+        // Register email routing in master (composite key: email + agreementNumber)
+        var normalizedEmail = req.Email.ToUpperInvariant();
+        if (!masterDb.UserEmailLookups.Any(l =>
+                l.NormalizedEmail == normalizedEmail &&
+                l.AgreementNumber == tenant.AgreementNumber))
         {
             masterDb.UserEmailLookups.Add(new UserEmailLookup
             {
-                NormalizedEmail = req.Email.ToUpperInvariant(),
+                NormalizedEmail = normalizedEmail,
                 AgreementNumber = tenant.AgreementNumber,
             });
             await masterDb.SaveChangesAsync(ct);
         }
 
-        var deptName = req.DepartmentId.HasValue
-            ? (await db.Departments.FindAsync([req.DepartmentId.Value], ct))?.Name
+        // Reload to get EmployeeType nav populated
+        var employeeType = req.EmployeeTypeId.HasValue
+            ? await db.EmployeeTypes.FindAsync(req.EmployeeTypeId.Value)
             : null;
 
         return Ok(new UserDto(
             user.Id, user.FullName, user.Email!, user.Role,
-            user.DepartmentId, deptName, user.IsActive, user.CreatedAt));
+            departments.Select(d => new DeptRef(d.Id, d.Name)).ToList(),
+            user.EmployeeTypeId, employeeType?.Name,
+            user.IsActive, user.CreatedAt));
     }
 
     [HttpPut("users/{userId:guid}")]
@@ -155,18 +173,37 @@ public class TenantUsersController(
             return BadRequest(new { error = $"Du har ikke rettighed til at tildele rollen '{req.Role}'." });
 
         var user = await db.Users
-            .Include(u => u.Department)
+            .Include(u => u.Departments)
+            .Include(u => u.EmployeeType)
             .FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId, ct);
         if (user is null) return NotFound();
 
-        // TenantAdmin cannot edit a SuperAdmin user
         if (CallerRole == UserRole.TenantAdmin && user.Role == UserRole.SuperAdmin)
             return Forbid();
 
-        user.FullName     = req.FullName;
-        user.Role         = req.Role;
-        user.IsActive     = req.IsActive;
-        user.DepartmentId = req.DepartmentId;
+        // Validate employee type if provided
+        EmployeeType? newEmployeeType = null;
+        if (req.EmployeeTypeId.HasValue)
+        {
+            newEmployeeType = await db.EmployeeTypes.FirstOrDefaultAsync(
+                et => et.Id == req.EmployeeTypeId.Value && et.TenantId == tenantId, ct);
+            if (newEmployeeType is null)
+                return BadRequest(new { error = "Employee type not found." });
+        }
+
+        user.FullName       = req.FullName;
+        user.Role           = req.Role;
+        user.IsActive       = req.IsActive;
+        user.EmployeeTypeId = req.EmployeeTypeId;
+
+        // Replace departments
+        var newDepts = req.DepartmentIds.Count > 0
+            ? await db.Departments
+                .Where(d => d.TenantId == tenantId && req.DepartmentIds.Contains(d.Id))
+                .ToListAsync(ct)
+            : new List<Department>();
+        user.Departments.Clear();
+        foreach (var d in newDepts) user.Departments.Add(d);
 
         if (!string.Equals(user.Email, req.Email, StringComparison.OrdinalIgnoreCase))
         {
@@ -176,19 +213,21 @@ public class TenantUsersController(
                 return BadRequest(new { errors = setEmail.Errors.Select(e => e.Description) });
             await userManager.SetUserNameAsync(user, req.Email);
 
-            // Update email routing in master
-            var lookup = await masterDb.UserEmailLookups.FindAsync([oldNormalized], ct);
+            var tenantAgreement = await masterDb.Tenants
+                .Where(t => t.Id == tenantId)
+                .Select(t => t.AgreementNumber)
+                .FirstOrDefaultAsync(ct);
+            var lookup = await masterDb.UserEmailLookups
+                .FirstOrDefaultAsync(l =>
+                    l.NormalizedEmail == oldNormalized &&
+                    l.AgreementNumber == tenantAgreement, ct);
             if (lookup is not null)
             {
                 masterDb.UserEmailLookups.Remove(lookup);
-                var tenantNum = await masterDb.Tenants
-                    .Where(t => t.Id == tenantId)
-                    .Select(t => t.AgreementNumber)
-                    .FirstOrDefaultAsync(ct);
                 masterDb.UserEmailLookups.Add(new UserEmailLookup
                 {
                     NormalizedEmail = req.Email.ToUpperInvariant(),
-                    AgreementNumber = tenantNum,
+                    AgreementNumber = tenantAgreement,
                 });
                 await masterDb.SaveChangesAsync(ct);
             }
@@ -198,13 +237,11 @@ public class TenantUsersController(
             await db.SaveChangesAsync(ct);
         }
 
-        var deptName = req.DepartmentId.HasValue
-            ? (await db.Departments.FindAsync([req.DepartmentId.Value], ct))?.Name
-            : null;
-
         return Ok(new UserDto(
             user.Id, user.FullName, user.Email!, user.Role,
-            user.DepartmentId, deptName, user.IsActive, user.CreatedAt));
+            newDepts.Select(d => new DeptRef(d.Id, d.Name)).ToList(),
+            user.EmployeeTypeId, newEmployeeType?.Name,
+            user.IsActive, user.CreatedAt));
     }
 
     [HttpPost("users/{userId:guid}/reset-password")]
@@ -281,16 +318,19 @@ public class TenantUsersController(
 
 public record UserDto(
     Guid Id, string FullName, string Email,
-    UserRole Role, Guid? DepartmentId, string? DepartmentName,
+    UserRole Role, List<DeptRef> Departments,
+    Guid? EmployeeTypeId, string? EmployeeTypeName,
     bool IsActive, DateTime CreatedAt);
 
 public record CreateUserRequest(
     string FullName, string Email, string Password,
-    UserRole Role, Guid? DepartmentId);
+    UserRole Role, List<Guid> DepartmentIds,
+    Guid? EmployeeTypeId = null);
 
 public record UpdateUserRequest(
     string FullName, string Email, UserRole Role,
-    Guid? DepartmentId, bool IsActive);
+    List<Guid> DepartmentIds, bool IsActive,
+    Guid? EmployeeTypeId = null);
 
 public record ResetPasswordRequest(string NewPassword);
 

@@ -1,0 +1,133 @@
+.page { max-width: 1100px; display: flex; flex-direction: column; gap: 1.5rem; }
+
+.pageHeader { display: flex; flex-direction: column; gap: 0.25rem; }
+.title    { font-size: 1.5rem; font-weight: 700; color: #0f172a; }
+.subtitle { font-size: 0.9rem; color: #64748b; }
+
+.error  { color: #b91c1c; }
+.status { padding: 1rem; color: #64748b; }
+
+/* Table */
+.tableWrap {
+  background: white; border-radius: 10px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06); overflow: hidden;
+}
+.table { width: 100%; border-collapse: collapse; }
+.table th {
+  background: #0f172a; color: white;
+  text-align: left; padding: 0.7rem 1rem;
+  font-size: 0.8rem; font-weight: 600;
+}
+.table td {
+  padding: 0.75rem 1rem; font-size: 0.875rem;
+  border-bottom: 1px solid #f1f5f9; vertical-align: middle;
+}
+.table tr:last-child td { border-bottom: none; }
+.table tbody tr:hover td { background: #f8fafc; }
+
+.userName  { font-weight: 600; color: #0f172a; }
+.userEmail { font-size: 0.775rem; color: #94a3b8; margin-top: 1px; }
+.role      { font-size: 0.825rem; color: #64748b; }
+
+/* Chips */
+.chipRow  { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.chip {
+  display: inline-flex; align-items: center; gap: 0.2rem;
+  background: #eff6ff; color: #1d4ed8;
+  border-radius: 999px; padding: 0.2rem 0.6rem;
+  font-size: 0.75rem; font-weight: 600;
+  white-space: nowrap; cursor: default;
+}
+.chipOverride { background: #fef9c3; color: #854d0e; }
+.chipDot { font-size: 0.65rem; opacity: 0.7; }
+.noparts  { color: #94a3b8; font-size: 0.825rem; }
+.loading  { color: #cbd5e1; font-size: 0.8rem; }
+.empty    { text-align: center; color: #94a3b8; padding: 2rem !important; }
+
+/* Buttons */
+.editBtn {
+  background: white; border: 1px solid #e2e8f0;
+  border-radius: 6px; padding: 0.3rem 0.75rem;
+  font-size: 0.8rem; cursor: pointer; color: #374151; white-space: nowrap;
+}
+.editBtn:hover { background: #f8fafc; }
+
+/* Modal */
+.backdrop {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 100; padding: 1rem;
+}
+.modal {
+  background: white; border-radius: 12px;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.18);
+  padding: 2rem; width: 100%; max-width: 520px;
+  max-height: 90vh; overflow-y: auto;
+}
+.modalTitle { font-size: 1.1rem; font-weight: 700; color: #0f172a; margin-bottom: 0.2rem; }
+.modalSub   { font-size: 0.85rem; color: #64748b; margin-bottom: 1.25rem; }
+.formError  { background: #fee2e2; color: #b91c1c; padding: 0.6rem 0.75rem; border-radius: 8px; font-size: 0.875rem; margin-top: 0.5rem; }
+
+/* Part rows in modal */
+.partList { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1.25rem; }
+
+.partRow {
+  border: 1px solid #e2e8f0; border-radius: 10px;
+  padding: 0.75rem 1rem; background: white;
+  transition: border-color 0.12s, background 0.12s;
+}
+.partRowActive { border-color: #3b82f6; background: #f0f9ff; }
+
+.partCheckLabel {
+  display: flex; align-items: center; gap: 0.6rem;
+  cursor: pointer; font-size: 0.875rem;
+}
+.partName { font-weight: 600; color: #0f172a; }
+
+/* Price fields (shown when part is checked) */
+.priceFields {
+  margin-top: 0.75rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0.6rem;
+  align-items: end;
+}
+.priceLabel {
+  display: flex; flex-direction: column; gap: 0.2rem;
+  font-size: 0.8rem; font-weight: 500; color: #374151;
+}
+.priceInput {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #d1d5db; border-radius: 6px;
+  font-size: 0.875rem; outline: none; width: 100%;
+  font-family: monospace;
+}
+.priceInput:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,.12); }
+
+.defaultHint {
+  font-size: 0.7rem; color: #94a3b8; margin-top: 1px;
+}
+
+.resetBtn {
+  background: none; border: none;
+  color: #64748b; font-size: 0.775rem; cursor: pointer;
+  padding: 0.3rem 0.5rem; border-radius: 4px; white-space: nowrap;
+  align-self: center;
+}
+.resetBtn:hover { background: #f1f5f9; color: #0f172a; }
+
+/* Modal actions */
+.modalActions { display: flex; gap: 0.75rem; margin-top: 0.25rem; }
+.saveBtn {
+  background: #0f172a; color: white; border: none;
+  border-radius: 8px; padding: 0.6rem 1.5rem;
+  font-weight: 600; cursor: pointer;
+}
+.saveBtn:hover:not(:disabled) { background: #1e293b; }
+.saveBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+.cancelBtn {
+  background: white; border: 1px solid #d1d5db;
+  border-radius: 8px; padding: 0.6rem 1.25rem;
+  font-weight: 500; cursor: pointer;
+}
+.cancelBtn:hover { background: #f1f5f9; }

@@ -15,4 +15,5 @@ public class Department
     public Tenant Tenant { get; set; } = null!;
     public ICollection<User> Users { get; set; } = [];
     public ICollection<ApprovalPeriod> ApprovalPeriods { get; set; } = [];
+    public ICollection<Case> Cases { get; set; } = [];
 }
